@@ -1,0 +1,59 @@
+{
+  "id": "./index.html",
+  "name": "Recurrente · Monitor de suscripciones",
+  "short_name": "Recurrente",
+  "description": "Controla tus suscripciones, presupuesto mensual, próximos cobros y divisas en tiempo real, incluso sin conexión.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#f2f4f7",
+  "theme_color": "#141414",
+  "lang": "es-MX",
+  "dir": "ltr",
+  "categories": ["finance", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nueva suscripción",
+      "short_name": "Agregar",
+      "description": "Registrar una nueva suscripción recurrente",
+      "url": "./index.html#nueva",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Ver suscripciones",
+      "short_name": "Lista",
+      "description": "Revisar suscripciones activas y pausadas",
+      "url": "./index.html#suscripciones",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Análisis y presupuesto",
+      "short_name": "Análisis",
+      "description": "Consultar tendencia mensual y categorías",
+      "url": "./index.html#analisis",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

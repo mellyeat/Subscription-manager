@@ -1,0 +1,11 @@
+# Base de datos local generada en ejecución
+data/
+
+# Capturas y archivos temporales de auditoría visual
+.taste-skill/
+
+# Dependencias y archivos del sistema
+node_modules/
+.DS_Store
+Thumbs.db
+.env

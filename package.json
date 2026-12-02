@@ -1,0 +1,23 @@
+{
+  "name": "recurrente-pwa",
+  "version": "2.0.0",
+  "description": "Recurrente — Aplicación Web Progresiva (PWA) offline-first para monitoreo de suscripciones, presupuesto mensual, historial de pagos y conversión de divisas en tiempo real.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node test-api.js"
+  },
+  "keywords": [
+    "pwa",
+    "subscriptions",
+    "offline-first",
+    "indexeddb",
+    "service-worker",
+    "sqlite"
+  ],
+  "license": "MIT"
+}
