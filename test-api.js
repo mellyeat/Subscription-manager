@@ -156,9 +156,57 @@ async function run() {
       assert.equal(sw.status, 200);
       assert.equal(sw.headers.get('x-content-type-options'), 'nosniff');
       assert.ok(sw.headers.get('cache-control').includes('no-cache'));
+
+      const manifest = await fetch(`${base}/manifest.json`);
+      assert.equal(manifest.status, 200);
+      assert.ok(manifest.headers.get('content-type').includes('application/manifest+json'));
     });
 
-    console.log(`\nTodas las pruebas pasaron (${passed}/9).`);
+    await test('Monitor SQLite: /db, /api/db/snapshot y stream SSE /api/db/stream en vivo', async () => {
+      const page = await fetch(`${base}/db`);
+      assert.equal(page.status, 200);
+      const html = await page.text();
+      assert.ok(html.includes('Monitor SQLite en vivo'));
+
+      const snapRes = await fetch(`${base}/api/db/snapshot`);
+      assert.equal(snapRes.status, 200);
+      const snap = await snapRes.json();
+      assert.ok(Array.isArray(snap.tables.subscriptions));
+      assert.ok(Array.isArray(snap.recent_events) && snap.recent_events.length > 0);
+
+      // Comprobar que SSE entrega un evento en vivo al insertar un registro
+      const ac = new AbortController();
+      const streamRes = await fetch(`${base}/api/db/stream`, { signal: ac.signal });
+      assert.equal(streamRes.status, 200);
+      assert.ok(streamRes.headers.get('content-type').includes('text/event-stream'));
+      const reader = streamRes.body.getReader();
+      const dec = new TextDecoder();
+
+      const firstChunk = await reader.read();
+      assert.ok(dec.decode(firstChunk.value).includes('event: connected'));
+
+      await fetch(`${base}/api/subscriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'SSE Live Test',
+          category: 'Software',
+          amount: 99,
+          currency: 'MXN',
+          billing_cycle: 'monthly',
+          next_payment: '2026-12-25',
+          status: 'active'
+        })
+      });
+
+      const liveChunk = await reader.read();
+      const liveText = dec.decode(liveChunk.value);
+      assert.ok(liveText.includes('event: db-change'));
+      assert.ok(liveText.includes('SSE Live Test'));
+      ac.abort();
+    });
+
+    console.log(`\nTodas las pruebas pasaron (${passed}/10).`);
   } finally {
     server.close();
     for (const f of [tmpDb, `${tmpDb}-wal`, `${tmpDb}-shm`]) {

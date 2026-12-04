@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Recurrente · Monitor SQLite en vivo</title>
+  <style>
+    :root {
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --border: #e4e7ec;
+      --text: #141414;
+      --muted: #5c6470;
+      --accent: #1d5fbf;
+      --ok-bg: #e7f5ee;
+      --ok-ink: #166534;
+      --warn-bg: #fef3c7;
+      --warn-ink: #92400e;
+      --del-bg: #fee2e2;
+      --del-ink: #991b1b;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .title-group h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .title-group p {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--warn-bg);
+      color: var(--warn-ink);
+    }
+    .badge.is-live {
+      background: var(--ok-bg);
+      color: var(--ok-ink);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:hover { background: #f0f2f5; }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .card span {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .card strong {
+      display: block;
+      font-size: 22px;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .meta {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+    .feed {
+      max-height: 560px;
+      overflow-y: auto;
+      divide-y: 1px solid var(--border);
+    }
+    .feed-item {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      animation: flash 900ms ease;
+    }
+    @keyframes flash {
+      from { background: #e6effb; }
+      to { background: transparent; }
+    }
+    .feed-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .op-tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: #e6effb;
+      color: var(--accent);
+    }
+    .op-tag.is-del { background: var(--del-bg); color: var(--del-ink); }
+    .op-tag.is-ins { background: var(--ok-bg); color: var(--ok-ink); }
+    .feed-time {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .feed-table {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #fafbfc;
+    }
+    .tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.is-active {
+      background: var(--text);
+      color: #fff;
+      border-color: var(--text);
+    }
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 520px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: #fafbfc;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      z-index: 1;
+    }
+    td { font-family: var(--mono); }
+    .empty {
+      padding: 24px 14px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="title-group">
+        <h1>Monitor SQLite en vivo · Recurrente</h1>
+        <p id="db-meta">Cargando base de datos…</p>
+      </div>
+      <div class="actions">
+        <span class="badge" id="sse-status"><span class="dot"></span>Conectando…</span>
+        <button class="btn" id="refresh-btn" type="button">Actualizar ahora</button>
+        <a class="btn" href="./">Volver a la PWA</a>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card"><span>subscriptions</span><strong id="cnt-subscriptions">–</strong></div>
+      <div class="card"><span>payments</span><strong id="cnt-payments">–</strong></div>
+      <div class="card"><span>settings</span><strong id="cnt-settings">–</strong></div>
+      <div class="card"><span>exchange_rates</span><strong id="cnt-exchange_rates">–</strong></div>
+    </div>
+
+    <div class="layout">
+      <section class="panel">
+        <div class="panel-head">
+          <span>Actividad SQLite en vivo</span>
+          <span class="meta" id="event-count">0 eventos</span>
+        </div>
+        <div class="feed" id="feed">
+          <div class="empty">Esperando operaciones en la base de datos…<br>Crea, edita o paga una suscripción en la app para verlo al instante.</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <span>Tablas en SQLite</span>
+          <span class="meta" id="last-update">–</span>
+        </div>
+        <div class="tabs" id="tabs">
+          <button class="tab is-active" type="button" data-table="subscriptions">subscriptions</button>
+          <button class="tab" type="button" data-table="payments">payments</button>
+          <button class="tab" type="button" data-table="settings">settings</button>
+          <button class="tab" type="button" data-table="exchange_rates">exchange_rates</button>
+        </div>
+        <div class="table-wrap" id="table-wrap">
+          <div class="empty">Cargando registros…</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      let snapshot = null;
+      let activeTable = 'subscriptions';
+      let events = [];
+
+      const $ = (s) => document.querySelector(s);
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[c]);
+
+      function fmtTime(iso) {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso || '';
+        return d.toLocaleTimeString('es-MX', { hour12: false });
+      }
+
+      function renderCounts() {
+        if (!snapshot) return;
+        $('#db-meta').textContent = `Archivo: ${snapshot.database} · Ruta: ${snapshot.db_path}`;
+        $('#last-update').textContent = `Actualizado ${fmtTime(snapshot.timestamp)}`;
+        for (const t of ['subscriptions', 'payments', 'settings', 'exchange_rates']) {
+          const el = $(`#cnt-${t}`);
+          if (el) el.textContent = snapshot.counts?.[t] ?? 0;
+        }
+      }
+
+      function renderTable() {
+        const wrap = $('#table-wrap');
+        if (!snapshot) return;
+        const rows = snapshot.tables?.[activeTable] || [];
+        if (!rows.length) {
+          wrap.innerHTML = `<div class="empty">La tabla <code>${esc(activeTable)}</code> no tiene registros.</div>`;
+          return;
+        }
+        const cols = Object.keys(rows[0]);
+        wrap.innerHTML = `
+          <table>
+            <thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+            <tbody>
+              ${rows.map((r) => `<tr>${cols.map((c) => `<td title="${esc(r[c])}">${esc(r[c] ?? '')}</td>`).join('')}</tr>`).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+
+      function renderFeed() {
+        const el = $('#feed');
+        $('#event-count').textContent = `${events.length} evento${events.length === 1 ? '' : 's'}`;
+        if (!events.length) {
+          el.innerHTML = '<div class="empty">Sin escrituras recientes en esta sesión.<br>Realiza cualquier acción en la PWA para ver el registro aquí en vivo.</div>';
+          return;
+        }
+        el.innerHTML = events.map((ev) => {
+          const isDel = /DELETE|RESET/i.test(ev.action);
+          const isIns = /INSERT|SEED|UPSERT/i.test(ev.action);
+          const cls = isDel ? 'is-del' : isIns ? 'is-ins' : '';
+          return `
+            <div class="feed-item">
+              <div class="feed-top">
+                <span><span class="op-tag ${cls}">${esc(ev.action)}</span> <span class="feed-table">${esc(ev.table)}</span></span>
+                <span class="feed-time">${esc(fmtTime(ev.timestamp))}</span>
+              </div>
+              <div>${esc(ev.summary)}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      async function loadSnapshot(keepEvents = false) {
+        try {
+          const res = await fetch('/api/db/snapshot', { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          snapshot = await res.json();
+          if (!keepEvents || events.length === 0) {
+            events = snapshot.recent_events || [];
+          }
+          renderCounts();
+          renderTable();
+          renderFeed();
+        } catch (err) {
+          $('#db-meta').textContent = `Error al consultar SQLite: ${err.message}`;
+        }
+      }
+
+      function connectSSE() {
+        const statusEl = $('#sse-status');
+        const es = new EventSource('/api/db/stream');
+
+        es.addEventListener('connected', () => {
+          statusEl.classList.add('is-live');
+          statusEl.innerHTML = '<span class="dot"></span>En vivo (SSE)';
+        });
+
+        es.addEventListener('db-change', (e) => {
+          try {
+            const ev = JSON.parse(e.data);
+            events.unshift(ev);
+            if (events.length > 80) events.pop();
+            renderFeed();
+          } catch {}
+          loadSnapshot(true);
+        });
+
+        es.onerror = () => {
+          statusEl.classList.remove('is-live');
+          statusEl.innerHTML = '<span class="dot"></span>Reconectando…';
+        };
+      }
+
+      $('#tabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-table]');
+        if (!btn) return;
+        activeTable = btn.dataset.table;
+        document.querySelectorAll('#tabs .tab').forEach((b) => b.classList.toggle('is-active', b === btn));
+        renderTable();
+      });
+
+      $('#refresh-btn').addEventListener('click', () => loadSnapshot(true));
+
+      loadSnapshot(false);
+      connectSSE();
+    })();
+  </script>
+</body>
+</html>

@@ -1000,12 +1000,18 @@
               <button class="btn btn-sm" type="button" data-action="export-json">Respaldar JSON</button>
               <button class="btn btn-sm" type="button" data-action="export-csv">Exportar CSV</button>
               <button class="btn btn-sm" type="button" data-action="seed-sample">Restaurar ejemplo</button>
+              ${c.mode === 'api' ? '<a class="btn btn-sm" href="/db" target="_blank" rel="noopener">Monitor SQLite en vivo</a>' : ''}
+              ${(!isStandalone() && (app.deferredInstallPrompt || isIOS())) ? '<button class="btn btn-sm btn-primary" type="button" data-action="install-pwa">Instalar aplicación</button>' : ''}
               <button class="btn btn-sm btn-danger btn-hold" id="hold-reset-btn" type="button">
                 <span>Mantener para vaciar datos</span>
                 <span class="btn-hold-fill" aria-hidden="true">Vaciando…</span>
               </button>
             </div>
-            <p class="field-hint">Instalación: en Chrome/Edge usa el botón "Instalar aplicación" en la barra lateral; en iOS Safari toca Compartir → Añadir a pantalla de inicio.</p>
+            <p class="field-hint">${isStandalone()
+              ? 'Recurrente ya está instalada y ejecutándose como aplicación independiente.'
+              : isIOS()
+                ? 'En iPhone/iPad: ábrela en Safari y toca Compartir → Agregar a inicio (o usa el botón "Instalar aplicación" para ver los pasos).'
+                : 'Instalación: en Chrome/Edge usa el botón "Instalar aplicación"; en iOS Safari toca Compartir → Agregar a inicio.'}</p>
           </div>
         </section>
       </div>
@@ -1508,14 +1514,43 @@
       return;
     }
 
-    if (target.id === 'install-pwa-btn' && app.deferredInstallPrompt) {
-      app.deferredInstallPrompt.prompt();
-      const choice = await app.deferredInstallPrompt.userChoice;
-      if (choice.outcome === 'accepted') {
-        toast('Recurrente se está instalando en tu dispositivo.');
-        $('#install-pwa-btn').hidden = true;
+    if (target.id === 'install-pwa-btn' || target.dataset.action === 'install-pwa') {
+      if (app.deferredInstallPrompt) {
+        app.deferredInstallPrompt.prompt();
+        const choice = await app.deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          toast('Recurrente se está instalando en tu dispositivo.');
+          const btn = $('#install-pwa-btn');
+          if (btn) btn.hidden = true;
+        }
+        app.deferredInstallPrompt = null;
+        return;
       }
-      app.deferredInstallPrompt = null;
+      if (isIOS() && !isStandalone()) {
+        setDrawerOpen(false);
+        openIOSInstallModal();
+        return;
+      }
+      toast('Usa el menú de tu navegador para instalar o añadir a pantalla de inicio.');
+      return;
+    }
+
+    if (target.id === 'ios-install-close' || target.id === 'ios-install-ok') {
+      closeIOSInstallModal();
+      return;
+    }
+
+    if (target.id === 'ios-copy-url-btn') {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(window.location.href);
+          toast('Enlace copiado. Pégalo en Safari para instalar.');
+        } else {
+          toast(window.location.href);
+        }
+      } catch {
+        toast('Copia el enlace desde la barra de direcciones.');
+      }
       return;
     }
 
@@ -1667,10 +1702,76 @@
     toast(res.queued ? 'Preferencias guardadas offline.' : 'Preferencias guardadas.');
   });
 
-  // Cerrar modal al hacer clic en el fondo
+  // Cerrar modales al hacer clic en el fondo
   $('#sub-dialog').addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeSubModal();
   });
+
+  const iosDialog = $('#ios-install-dialog');
+  if (iosDialog) {
+    iosDialog.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeIOSInstallModal();
+    });
+  }
+
+  /* ==================== Detección PWA iOS / Standalone ==================== */
+  function isIOS() {
+    const ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  function isStandalone() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  }
+
+  function getIOSEnvironment() {
+    const ua = navigator.userAgent || '';
+    const isInApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|Twitter|Telegram|Snapchat|LinkedInApp/i.test(ua);
+    const isOtherBrowser = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/i.test(ua);
+    const isSafari = /Safari/i.test(ua) && !isInApp && !isOtherBrowser;
+    const isSecure = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    return { isInApp, isOtherBrowser, isSafari, isSecure };
+  }
+
+  function syncInstallButtonVisibility() {
+    const btn = $('#install-pwa-btn');
+    if (!btn) return;
+    if (isStandalone()) {
+      btn.hidden = true;
+      return;
+    }
+    btn.hidden = !(app.deferredInstallPrompt || isIOS());
+  }
+
+  function openIOSInstallModal() {
+    const dlg = $('#ios-install-dialog');
+    const alertBox = $('#ios-install-alert');
+    if (!dlg) return;
+    const env = getIOSEnvironment();
+    if (alertBox) {
+      const notes = [];
+      if (env.isInApp) {
+        notes.push('Detectamos que abriste la app dentro de un navegador integrado (ej. WhatsApp o Instagram). Ese visor oculta "Agregar a inicio": copia el enlace y ábrelo en Safari.');
+      } else if (env.isOtherBrowser) {
+        notes.push('Estás en un navegador alterno en iOS. Si no ves "Agregar a inicio" en el menú Compartir, abre este enlace en Safari.');
+      }
+      if (!env.isSecure) {
+        notes.push('Estás accediendo por HTTP sin cifrar. Para instalarla como PWA completa en iOS con modo offline, ábrela desde tu URL HTTPS (Render).');
+      }
+      if (notes.length) {
+        alertBox.textContent = notes.join(' ');
+        alertBox.hidden = false;
+      } else {
+        alertBox.hidden = true;
+      }
+    }
+    dlg.showModal();
+  }
+
+  function closeIOSInstallModal() {
+    const dlg = $('#ios-install-dialog');
+    if (dlg && dlg.open) dlg.close();
+  }
 
   // Re-renderizar gráficos al redimensionar la ventana
   let resizeTimer = null;
@@ -1685,14 +1786,13 @@
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     app.deferredInstallPrompt = e;
-    const btn = $('#install-pwa-btn');
-    if (btn) btn.hidden = false;
+    syncInstallButtonVisibility();
+    if (app.view === 'settings') render();
   });
 
   window.addEventListener('appinstalled', () => {
     app.deferredInstallPrompt = null;
-    const btn = $('#install-pwa-btn');
-    if (btn) btn.hidden = true;
+    syncInstallButtonVisibility();
     toast('Recurrente instalada correctamente.');
   });
 
@@ -1770,6 +1870,7 @@
 
   async function init() {
     registerServiceWorker();
+    syncInstallButtonVisibility();
 
     // Atajos del manifest.json (#nueva, #suscripciones, #analisis)
     const hash = window.location.hash;

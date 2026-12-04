@@ -12,11 +12,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=203">
+  <link rel="stylesheet" href="styles.css?v=204">
 </head>
 <body>
   <!-- Pantalla inicial de carga (App Shell Splash) -->
@@ -268,14 +268,55 @@
     </form>
   </dialog>
 
+  <!-- Modal guía de instalación PWA en iOS (Safari no dispara beforeinstallprompt) -->
+  <dialog class="modal" id="ios-install-dialog" aria-labelledby="ios-install-title">
+    <div class="modal-head">
+      <h2 id="ios-install-title">Instalar en iPhone / iPad</h2>
+      <button class="action-icon" id="ios-install-close" type="button" aria-label="Cerrar guía de instalación">
+        <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="ios-install-alert" id="ios-install-alert" hidden></div>
+      <p class="ios-install-intro">En iOS, Apple requiere añadir las PWA manualmente desde el menú de Safari:</p>
+      <ol class="ios-install-steps">
+        <li>
+          <span class="ios-step-num">1</span>
+          <div>
+            <strong>Abre esta página en Safari</strong>
+            <span>Si abriste el enlace desde WhatsApp, Instagram u otra app, toca el ícono de brújula o <em>Abrir en Safari</em>.</span>
+          </div>
+        </li>
+        <li>
+          <span class="ios-step-num">2</span>
+          <div>
+            <strong>Toca el botón Compartir</strong>
+            <span>Es el ícono del cuadrado con una flecha hacia arriba en la barra inferior de Safari.</span>
+          </div>
+        </li>
+        <li>
+          <span class="ios-step-num">3</span>
+          <div>
+            <strong>Desliza hacia abajo y toca "Agregar a inicio"</strong>
+            <span>Si no aparece de inmediato, desliza la lista de acciones hacia abajo y confirma tocando <strong>Agregar</strong>.</span>
+          </div>
+        </li>
+      </ol>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="ios-copy-url-btn" type="button">Copiar enlace</button>
+      <button class="btn btn-primary" id="ios-install-ok" type="button">Entendido</button>
+    </div>
+  </dialog>
+
   <!-- Contenedor de toasts estilo Sonner -->
   <div class="toaster" id="toaster" role="status" aria-live="polite" aria-atomic="false"></div>
 
-  <script src="config.js?v=203"></script>
-  <script src="js/catalog.js?v=203"></script>
-  <script src="js/charts.js?v=203"></script>
-  <script src="js/storage.js?v=203"></script>
-  <script src="js/api.js?v=203"></script>
-  <script src="js/app.js?v=203"></script>
+  <script src="config.js?v=204"></script>
+  <script src="js/catalog.js?v=204"></script>
+  <script src="js/charts.js?v=204"></script>
+  <script src="js/storage.js?v=204"></script>
+  <script src="js/api.js?v=204"></script>
+  <script src="js/app.js?v=204"></script>
 </body>
 </html>

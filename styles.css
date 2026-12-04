@@ -530,6 +530,7 @@ svg {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none;
   transition: background-color var(--t-hover) ease, border-color var(--t-hover) ease, color var(--t-hover) ease, transform var(--t-press) var(--ease-out);
 }
 
@@ -1729,6 +1730,64 @@ dialog.modal::backdrop {
   font-size: var(--fs-small);
   color: var(--negative);
   min-height: 16px;
+}
+
+.ios-install-alert {
+  padding: 10px 12px;
+  border-radius: var(--radius-input);
+  background: #fef3c7;
+  color: #7c3a00;
+  border: 1px solid #f5d388;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+}
+
+.ios-install-intro {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  margin: 0;
+}
+
+.ios-install-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.ios-install-steps li {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.ios-step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ios-install-steps strong {
+  display: block;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.ios-install-steps span {
+  display: block;
+  font-size: var(--fs-small);
+  color: var(--muted);
+  line-height: 1.4;
 }
 
 /* ---------- Sonner-style Toasts (interruptible CSS transitions) ---------- */

@@ -1,9 +1,9 @@
 {
-  "id": "./index.html",
+  "id": "./",
   "name": "Recurrente · Monitor de suscripciones",
   "short_name": "Recurrente",
   "description": "Controla tus suscripciones, presupuesto mensual, próximos cobros y divisas en tiempo real, incluso sin conexión.",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],

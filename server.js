@@ -19,6 +19,58 @@ const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec('PRAGMA journal_mode = WAL;');
 
+/* ==================== Registro en vivo de eventos SQLite (SSE) ==================== */
+const sseClients = new Set();
+const dbEvents = [];
+const MAX_DB_EVENTS = 80;
+let dbEventSeq = 0;
+
+function notifyDbChange(action, table, summary, record = null) {
+  const evt = {
+    id: ++dbEventSeq,
+    timestamp: new Date().toISOString(),
+    action,
+    table,
+    summary,
+    record
+  };
+  dbEvents.push(evt);
+  if (dbEvents.length > MAX_DB_EVENTS) dbEvents.shift();
+
+  console.log(`[SQLite] ${evt.timestamp} | ${action} ${table} | ${summary}`);
+
+  if (sseClients.size > 0) {
+    const chunk = `event: db-change\ndata: ${JSON.stringify(evt)}\n\n`;
+    for (const client of sseClients) {
+      try {
+        client.write(chunk);
+      } catch {
+        sseClients.delete(client);
+      }
+    }
+  }
+}
+
+function getDbSnapshot() {
+  const subscriptions = db.prepare('SELECT * FROM subscriptions ORDER BY updated_at DESC, name ASC').all();
+  const payments = db.prepare('SELECT * FROM payments ORDER BY created_at DESC, paid_at DESC LIMIT 200').all();
+  const settings = db.prepare('SELECT * FROM settings ORDER BY key ASC').all();
+  const exchange_rates = db.prepare('SELECT * FROM exchange_rates ORDER BY fetched_at DESC').all();
+  return {
+    database: path.basename(DB_PATH),
+    db_path: DB_PATH,
+    timestamp: new Date().toISOString(),
+    counts: {
+      subscriptions: subscriptions.length,
+      payments: payments.length,
+      settings: settings.length,
+      exchange_rates: exchange_rates.length
+    },
+    tables: { subscriptions, payments, settings, exchange_rates },
+    recent_events: dbEvents.slice(-50).reverse()
+  };
+}
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS subscriptions (
     id            TEXT PRIMARY KEY,
@@ -347,6 +399,7 @@ async function getExchangeRates(baseCurrency) {
           INSERT INTO exchange_rates (base, rates_json, source, fetched_at) VALUES (?, ?, ?, ?)
           ON CONFLICT(base) DO UPDATE SET rates_json = excluded.rates_json, source = excluded.source, fetched_at = excluded.fetched_at
         `).run(base, JSON.stringify(rates), p.name, fetchedAt);
+        notifyDbChange('UPSERT', 'exchange_rates', `Tasas base ${base} desde ${p.name}`, { base, rates, source: p.name });
         return { base, rates, source: p.name, fetched_at: fetchedAt, cached: false };
       }
     } catch {
@@ -517,7 +570,7 @@ function readBody(req) {
 }
 
 function serveStatic(req, res, pathname) {
-  let rel = pathname === '/' ? '/index.html' : pathname;
+  let rel = pathname === '/' ? '/index.html' : (pathname === '/db' || pathname === '/db/') ? '/db-viewer.html' : pathname;
   try { rel = decodeURIComponent(rel); } catch { return sendJSON(res, 400, { error: 'Ruta inválida' }); }
   const safePath = path.normalize(rel).replace(/^(\.\.[/\\])+/, '');
   const fullPath = path.join(ROOT, safePath);
@@ -542,13 +595,17 @@ function serveStatic(req, res, pathname) {
       return res.end('Not found');
     }
     const ext = path.extname(fullPath).toLowerCase();
-    const contentType = MIME[ext] || 'application/octet-stream';
+    const contentType = baseName === 'manifest.json'
+      ? 'application/manifest+json; charset=utf-8'
+      : (MIME[ext] || 'application/octet-stream');
     const headers = { 'Content-Type': contentType };
 
-    // Service Worker y manifest siempre frescos para que actualizaciones funcionen al instante
+    // Service Worker, manifest y visor SQLite siempre frescos
     if (baseName === 'sw.js') {
       headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
       headers['Service-Worker-Allowed'] = '/';
+    } else if (baseName === 'db-viewer.html') {
+      headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
     } else if (baseName === 'manifest.json' || ext === '.html') {
       headers['Cache-Control'] = 'no-cache';
     } else {
@@ -590,6 +647,36 @@ async function handleAPI(req, res, url) {
       });
     }
 
+    if (method === 'GET' && pathname === '/api/db/snapshot') {
+      return sendJSON(res, 200, getDbSnapshot());
+    }
+
+    if (method === 'GET' && pathname === '/api/db/stream') {
+      setSecurityHeaders(res);
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no'
+      });
+      res.write(`event: connected\ndata: ${JSON.stringify({ timestamp: new Date().toISOString() })}\n\n`);
+      sseClients.add(res);
+      const heartbeat = setInterval(() => {
+        try {
+          res.write(': ping\n\n');
+        } catch {
+          clearInterval(heartbeat);
+          sseClients.delete(res);
+        }
+      }, 25000);
+      heartbeat.unref();
+      req.on('close', () => {
+        clearInterval(heartbeat);
+        sseClients.delete(res);
+      });
+      return;
+    }
+
     if (method === 'GET' && pathname === '/api/subscriptions') {
       return sendJSON(res, 200, { data: listSubscriptions() });
     }
@@ -599,6 +686,7 @@ async function handleAPI(req, res, url) {
       const { data, error } = validateSubscription(body, false);
       if (error) return sendJSON(res, 400, { error });
       const saved = upsertSubscription(data);
+      notifyDbChange('INSERT', 'subscriptions', `${saved.name} · ${saved.amount} ${saved.currency} (${saved.billing_cycle})`, saved);
       return sendJSON(res, 201, { data: saved });
     }
 
@@ -610,10 +698,15 @@ async function handleAPI(req, res, url) {
         const { data, error } = validateSubscription({ ...body, id }, true);
         if (error) return sendJSON(res, 400, { error });
         const saved = upsertSubscription(data);
+        notifyDbChange('UPDATE', 'subscriptions', `${saved.name} · ${saved.amount} ${saved.currency} (${saved.status})`, saved);
         return sendJSON(res, 200, { data: saved });
       }
       if (method === 'DELETE') {
+        const prev = db.prepare('SELECT id, name, amount, currency FROM subscriptions WHERE id = ?').get(id);
         const info = db.prepare('DELETE FROM subscriptions WHERE id = ?').run(id);
+        if (info.changes > 0) {
+          notifyDbChange('DELETE', 'subscriptions', prev ? `${prev.name} (${prev.id})` : id, prev || { id });
+        }
         return sendJSON(res, 200, { deleted: info.changes > 0, id });
       }
     }
@@ -624,6 +717,12 @@ async function handleAPI(req, res, url) {
       const body = await readBody(req);
       const result = registerPayment(id, body.paid_at, body.payment_id);
       if (!result) return sendJSON(res, 404, { error: 'Suscripción no encontrada.' });
+      notifyDbChange(
+        'INSERT',
+        'payments',
+        `${result.payment.sub_name} · ${result.payment.amount} ${result.payment.currency} (próximo: ${result.subscription.next_payment})`,
+        result.payment
+      );
       return sendJSON(res, 201, { data: result });
     }
 
@@ -634,7 +733,11 @@ async function handleAPI(req, res, url) {
     const payDelMatch = pathname.match(/^\/api\/payments\/([^/]+)$/);
     if (payDelMatch && method === 'DELETE') {
       const id = decodeURIComponent(payDelMatch[1]);
+      const prev = db.prepare('SELECT id, sub_name, amount, currency, paid_at FROM payments WHERE id = ?').get(id);
       const info = db.prepare('DELETE FROM payments WHERE id = ?').run(id);
+      if (info.changes > 0) {
+        notifyDbChange('DELETE', 'payments', prev ? `${prev.sub_name} · ${prev.amount} ${prev.currency} (${prev.paid_at})` : id, prev || { id });
+      }
       return sendJSON(res, 200, { deleted: info.changes > 0, id });
     }
 
@@ -644,7 +747,9 @@ async function handleAPI(req, res, url) {
 
     if (method === 'PUT' && pathname === '/api/settings') {
       const body = await readBody(req);
-      return sendJSON(res, 200, { data: saveSettings(body) });
+      const saved = saveSettings(body);
+      notifyDbChange('UPDATE', 'settings', `Moneda ${saved.base_currency} · Presupuesto ${saved.monthly_budget} · Alerta ${saved.alert_days}d`, saved);
+      return sendJSON(res, 200, { data: saved });
     }
 
     if (method === 'GET' && pathname === '/api/rates') {
@@ -663,19 +768,24 @@ async function handleAPI(req, res, url) {
           if (op.type === 'UPSERT_SUB') {
             const { data, error } = validateSubscription(op.payload, false);
             if (error) { results.push({ queueId: op.queueId, ok: false, error }); continue; }
-            upsertSubscription(data);
+            const saved = upsertSubscription(data);
+            notifyDbChange('SYNC UPSERT', 'subscriptions', `${saved.name} · ${saved.amount} ${saved.currency}`, saved);
             results.push({ queueId: op.queueId, ok: true });
           } else if (op.type === 'DELETE_SUB') {
-            db.prepare('DELETE FROM subscriptions WHERE id = ?').run(op.payload.id);
+            const info = db.prepare('DELETE FROM subscriptions WHERE id = ?').run(op.payload.id);
+            if (info.changes > 0) notifyDbChange('SYNC DELETE', 'subscriptions', String(op.payload.id), { id: op.payload.id });
             results.push({ queueId: op.queueId, ok: true });
           } else if (op.type === 'PAY_SUB') {
-            registerPayment(op.payload.subscription_id, op.payload.paid_at, op.payload.payment_id);
+            const payRes = registerPayment(op.payload.subscription_id, op.payload.paid_at, op.payload.payment_id);
+            if (payRes) notifyDbChange('SYNC INSERT', 'payments', `${payRes.payment.sub_name} · ${payRes.payment.amount} ${payRes.payment.currency}`, payRes.payment);
             results.push({ queueId: op.queueId, ok: true });
           } else if (op.type === 'DELETE_PAY') {
-            db.prepare('DELETE FROM payments WHERE id = ?').run(op.payload.id);
+            const info = db.prepare('DELETE FROM payments WHERE id = ?').run(op.payload.id);
+            if (info.changes > 0) notifyDbChange('SYNC DELETE', 'payments', String(op.payload.id), { id: op.payload.id });
             results.push({ queueId: op.queueId, ok: true });
           } else if (op.type === 'UPDATE_SETTINGS') {
-            saveSettings(op.payload || {});
+            const saved = saveSettings(op.payload || {});
+            notifyDbChange('SYNC UPDATE', 'settings', `Moneda ${saved.base_currency} · Presupuesto ${saved.monthly_budget}`, saved);
             results.push({ queueId: op.queueId, ok: true });
           } else {
             results.push({ queueId: op.queueId, ok: false, error: 'Operación desconocida' });
@@ -727,6 +837,7 @@ async function handleAPI(req, res, url) {
 
     if (method === 'POST' && pathname === '/api/seed') {
       seedSampleData(true);
+      notifyDbChange('SEED', 'subscriptions', 'Datos de ejemplo restaurados en SQLite');
       return sendJSON(res, 200, {
         subscriptions: listSubscriptions(),
         payments: listPayments(),
@@ -736,6 +847,7 @@ async function handleAPI(req, res, url) {
 
     if (method === 'POST' && pathname === '/api/reset') {
       db.exec('DELETE FROM payments; DELETE FROM subscriptions;');
+      notifyDbChange('RESET', 'subscriptions', 'Todas las suscripciones y pagos eliminados');
       return sendJSON(res, 200, {
         subscriptions: [],
         payments: [],

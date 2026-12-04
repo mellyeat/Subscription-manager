@@ -1,4 +1,4 @@
-const VERSION = 'v2.0.3';
+const VERSION = 'v2.0.4';
 const SHELL_CACHE = `recurrente-shell-${VERSION}`;
 const RUNTIME_CACHE = `recurrente-runtime-${VERSION}`;
 const API_CACHE = `recurrente-api-${VERSION}`;
@@ -50,8 +50,14 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // No interceptar llamadas directas a Supabase Auth/REST (se manejan en IndexedDB + SyncEngine)
+  // No interceptar llamadas directas a Supabase Auth/REST ni el visor/stream SQLite en vivo
   if (url.hostname.endsWith('supabase.co')) return;
+  if (url.origin === self.location.origin && (
+    url.pathname === '/db' ||
+    url.pathname === '/db/' ||
+    url.pathname === '/db-viewer.html' ||
+    url.pathname.startsWith('/api/db/')
+  )) return;
 
   // Estrategia A: Network-First con fallback a caché para API REST y tipos de cambio externos
   const isApi = url.pathname.startsWith('/api/') ||
