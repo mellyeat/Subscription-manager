@@ -1672,16 +1672,20 @@ dialog.modal {
   border-radius: var(--radius-card);
   padding: 0;
   width: min(480px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 20px 44px rgba(10, 10, 10, 0.14);
-  overflow: visible;
+  overflow: hidden;
   opacity: 0;
   transform: scale(0.96);
   transition: opacity 180ms var(--ease-out), transform 200ms var(--ease-out);
 }
 
 dialog.modal[open] {
+  display: flex;
+  flex-direction: column;
   opacity: 1;
   transform: scale(1);
 }
@@ -1702,8 +1706,16 @@ dialog.modal::backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: 0 0 auto;
   padding: 16px 20px;
   border-bottom: 1px solid var(--rule);
+}
+
+.modal > form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .modal-head h2 {
@@ -1712,6 +1724,11 @@ dialog.modal::backdrop {
 }
 
 .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 18px 20px;
   display: grid;
   gap: 14px;
@@ -1721,6 +1738,7 @@ dialog.modal::backdrop {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex: 0 0 auto;
   gap: 8px;
   padding: 14px 20px;
   border-top: 1px solid var(--rule);
