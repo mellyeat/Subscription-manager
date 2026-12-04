@@ -1,4 +1,4 @@
-const VERSION = 'v2.0.4';
+const VERSION = 'v2.0.5';
 const SHELL_CACHE = `recurrente-shell-${VERSION}`;
 const RUNTIME_CACHE = `recurrente-runtime-${VERSION}`;
 const API_CACHE = `recurrente-api-${VERSION}`;
